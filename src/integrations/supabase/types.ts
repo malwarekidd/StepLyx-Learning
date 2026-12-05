@@ -22,6 +22,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -41,15 +42,16 @@ export type Database = {
       curricula: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           owner_id: string
           source_file: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id?: string
           owner_id: string
           source_file: string
@@ -57,7 +59,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           owner_id?: string
           source_file?: string
@@ -77,6 +79,7 @@ export type Database = {
           user_id: string
           xp: number
         }
+        ComputedFields: never
         Insert: {
           answered_count?: number
           correct_count?: number
@@ -114,6 +117,7 @@ export type Database = {
           total: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           answered_total?: number
           attempts?: number
@@ -149,6 +153,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active_curriculum_id?: string | null
           avatar_url?: string | null
