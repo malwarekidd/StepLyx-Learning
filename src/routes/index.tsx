@@ -28,7 +28,7 @@ const features = [
 
 function Landing() {
   const { session } = useSession();
-  const cta = session ? "/learn" : "/auth";
+  const cta = session ? "/upload" : "/auth";
   return (
     <div className="min-h-screen bg-glow">
       <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">

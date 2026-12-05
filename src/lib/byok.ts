@@ -1,7 +1,7 @@
 import { EXTRACTION_PROMPT, extractedCurriculumSchema, extractionJsonSchema, type ExtractedCurriculum } from "@/lib/curriculum-schema";
 
 export type ByokProvider = "gemini" | "openai" | "custom";
-export type ByokSettings = { provider: ByokProvider; apiKey: string; model: string; baseUrl: string };
+export type ByokSettings = { provider: ByokProvider; apiKey: string; model: string; baseUrl: string; verified?: boolean };
 export type ByokErrorKind = "config" | "auth" | "forbidden" | "quota" | "model" | "request" | "server" | "network" | "json" | "empty";
 
 export const PROVIDERS: Record<ByokProvider, { label: string; baseUrl: string; model: string }> = {
@@ -39,6 +39,10 @@ export function loadByok(): ByokSettings | null {
 
 export const saveByok = (s: ByokSettings) => localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
 export const clearByok = () => localStorage.removeItem(STORAGE_KEY);
+
+export function isByokVerified(s: ByokSettings | null): s is ByokSettings {
+  return s?.verified === true && validateByok(s) === null;
+}
 
 export function validateByok(s: ByokSettings): string | null {
   if (!s.apiKey.trim()) return "API açarını daxil et.";

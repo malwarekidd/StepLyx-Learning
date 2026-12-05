@@ -8,12 +8,13 @@ import { toast } from "sonner";
 import { ByokSettingsDialog } from "@/components/learn/ByokSettingsDialog";
 import { TopBar } from "@/components/learn/TopBar";
 import { Button } from "@/components/ui/button";
-import { curriculumStats, type Curriculum } from "@/data/curriculum";
+import { type Curriculum } from "@/data/curriculum";
 import { supabase } from "@/integrations/supabase/client";
-import { analyzeWithByok, ByokError, loadByok, maskKey, PROVIDERS, type ByokSettings } from "@/lib/byok";
+import { analyzeWithByok, ByokError, isByokVerified, loadByok, maskKey, PROVIDERS, saveByok, type ByokSettings } from "@/lib/byok";
 import { parseCurriculumPdf, saveExtractedCurriculum } from "@/lib/curriculum.functions";
 import { deleteCurriculum, setActiveCurriculum } from "@/lib/learn.functions";
 import { dashboardQuery, useDashboard } from "@/lib/queries";
+import { validatePdfSize } from "@/lib/upload-policy";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   loader: ({ context }) => context.queryClient.ensureQueryData(dashboardQuery()),
@@ -30,7 +31,6 @@ export const Route = createFileRoute("/_authenticated/upload")({
   component: UploadPage,
 });
 
-const MAX_BYTES = 20 * 1024 * 1024;
 const BYOK_STAGES = ["PDF oxunur...", "AI analiz edir...", "Path qurulur..."];
 const STAGES = ["PDF yüklənir", "Mətn və bölmələr oxunur", "Qaydalar çıxarılır", "Suallar və variantlar yaradılır", "Öyrənmə yolu qurulur"];
 
@@ -46,12 +46,18 @@ function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState(-1);
   const [preview, setPreview] = useState<{ title: string; curriculum: Curriculum } | null>(null);
-  const [mode, setMode] = useState<"builtin" | "byok">("builtin");
+  const [mode, setMode] = useState<"builtin" | "byok">("byok");
   const [byok, setByok] = useState<ByokSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pageInfo, setPageInfo] = useState("");
   const [failure, setFailure] = useState<{ message: string; action?: "settings" | "builtin" | undefined } | null>(null);
   const stages = mode === "byok" ? BYOK_STAGES : STAGES;
+  const uploadUnlocked = isByokVerified(byok);
+
+  const requireKey = () => {
+    setSettingsOpen(true);
+    setFailure({ message: "PDF yükləmək üçün əvvəlcə öz API açarını daxil et, yoxla və yadda saxla.", action: "settings" });
+  };
 
   useEffect(() => {
     const s = loadByok();
@@ -82,6 +88,9 @@ function UploadPage() {
 
   const upload = useMutation({
     mutationFn: async (file: File) => {
+      if (!isByokVerified(byok)) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
+      const invalidSize = validatePdfSize(file.size);
+      if (invalidSize) throw new Error(invalidSize);
       setPreview(null);
       setFailure(null);
       setPageInfo("");
@@ -95,6 +104,11 @@ function UploadPage() {
       toast.success(`Yol quruldu: ${r.stats.units} unit, ${r.stats.lessons} dərs, ${r.stats.questions} sual`);
     },
     onError: (e) => {
+      if (e instanceof ByokError && ["auth", "forbidden"].includes(e.kind) && byok) {
+        const invalid = { ...byok, verified: false };
+        setByok(invalid);
+        saveByok(invalid);
+      }
       setStage(-1);
       const message = e instanceof Error ? e.message : "PDF emal olunmadı";
       const kind = e instanceof Error ? (e as { kind?: string }).kind : undefined;
@@ -116,18 +130,15 @@ function UploadPage() {
   }, [mode, upload.isPending, stage]);
 
   const pick = (file: File | undefined) => {
+    if (!uploadUnlocked) return requireKey();
     if (!file) return;
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       toast.error("Yalnız PDF faylı seç");
       return;
     }
-    if (file.size > MAX_BYTES) {
-      toast.error("Fayl 20 MB-dan böyükdür");
-      return;
-    }
-    if (mode === "byok" && !byok) {
-      setSettingsOpen(true);
-      toast("Əvvəlcə öz API açarını əlavə et");
+    const invalidSize = validatePdfSize(file.size);
+    if (invalidSize) {
+      toast.error(invalidSize);
       return;
     }
     upload.mutate(file);
@@ -139,7 +150,7 @@ function UploadPage() {
     if (!upload.isPending) pick(e.dataTransfer.files[0]);
   };
 
-  const switchTo = async (id: string | null) => {
+  const switchTo = async (id: string) => {
     await activate({ data: { curriculumId: id } });
     await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     navigate({ to: "/learn" });
@@ -161,7 +172,7 @@ function UploadPage() {
               ["byok", "Öz API açarım", KeyRound],
             ] as const
           ).map(([m, label, Icon]) => (
-            <button
+            <Button variant="ghost" type="button"
               key={m}
               role="tab"
               aria-selected={mode === m}
@@ -175,12 +186,11 @@ function UploadPage() {
               }`}
             >
               <Icon className="size-4" /> {label}
-            </button>
+            </Button>
           ))}
         </div>
 
-        {mode === "byok" && (
-          <div className="mt-3 flex items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+          <div className={`mt-3 flex items-center gap-3 rounded-2xl border bg-surface p-3 ${uploadUnlocked ? "border-border" : "border-primary ring-1 ring-primary/30"}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
               <KeyRound className="size-5" />
             </span>
@@ -191,38 +201,50 @@ function UploadPage() {
                     {PROVIDERS[byok.provider].label} · {byok.model}
                   </p>
                   <p className="truncate font-mono text-xs text-muted-foreground">{maskKey(byok.apiKey)}</p>
+                  {!uploadUnlocked && <p className="text-xs text-primary">API açarını yoxla və yadda saxla.</p>}
                 </>
               ) : (
-                <p className="text-muted-foreground">PDF mətni brauzerdə oxunur və öz açarınla AI-a göndərilir.</p>
+                <p className="text-primary">Əvvəlcə etibarlı API açarını əlavə et.</p>
               )}
             </div>
             <Button size="sm" variant="chunky" onClick={() => setSettingsOpen(true)}>
               <Settings2 className="size-4" /> {byok ? "Ayarlar" : "Açar əlavə et"}
             </Button>
           </div>
-        )}
 
         <div
           onDragOver={(e) => {
             e.preventDefault();
-            setDragging(true);
+            if (uploadUnlocked && !upload.isPending) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          onClick={() => !upload.isPending && inputRef.current?.click()}
+          onClick={() => {
+            if (upload.isPending) return;
+            if (!uploadUnlocked) return requireKey();
+            inputRef.current?.click();
+          }}
           role="button"
+          aria-label="PDF seç"
+          aria-disabled={!uploadUnlocked || upload.isPending}
           tabIndex={0}
-          onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+          onKeyDown={(e) => {
+            if (!["Enter", " "].includes(e.key)) return;
+            e.preventDefault();
+            if (upload.isPending) return;
+            if (!uploadUnlocked) return requireKey();
+            inputRef.current?.click();
+          }}
           className={`mt-4 flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed p-8 text-center transition-colors ${
             dragging ? "border-primary bg-primary/10" : "border-border bg-surface hover:border-primary/60"
-          } ${upload.isPending ? "pointer-events-none opacity-70" : ""}`}
+          } ${upload.isPending ? "pointer-events-none opacity-70" : !uploadUnlocked ? "opacity-60" : ""}`}
         >
           <span className="grid size-16 place-items-center rounded-2xl bg-primary/15 text-primary">
             <UploadCloud className="size-8" />
           </span>
           <p className="mt-4 font-display text-lg font-extrabold">PDF-i bura at</p>
-          <p className="text-sm text-muted-foreground">və ya klikləyib seç · maks. 20 MB</p>
-          <input ref={inputRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => {
+          <p className="text-sm text-muted-foreground">və ya klikləyib seç · max. 250 MB</p>
+          <input ref={inputRef} type="file" disabled={!uploadUnlocked || upload.isPending} accept="application/pdf,.pdf" className="hidden" onChange={(e) => {
               pick(e.target.files?.[0]);
               e.target.value = "";
             }}
@@ -300,15 +322,7 @@ function UploadPage() {
         <section className="mt-10">
           <h2 className="text-lg font-extrabold">Mənim yollarım</h2>
           <ul className="mt-3 space-y-2">
-            <CurriculumRow
-              title="Riyaziyyat 5 — nümunə kurikulum"
-              meta={(() => {
-                const s = curriculumStats();
-                return `${s.units} unit · ${s.lessons} dərs · ${s.questions} sual`;
-              })()}
-              active={data.curriculumKey === "sample"}
-              onActivate={() => switchTo(null)}
-            />
+            {data.curricula.length === 0 && <li className="text-sm text-muted-foreground">Hələ PDF yüklənməyib.</li>}
             {data.curricula.map((c) => (
               <CurriculumRow
                 key={c.id}

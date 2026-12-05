@@ -1,3 +1,5 @@
+import { validatePdfSize } from "@/lib/upload-policy";
+
 export const PDF_LIMITS = { maxPages: 60, maxChars: 120_000, minChars: 200 };
 
 export class PdfTextError extends Error {
@@ -13,6 +15,8 @@ export class PdfTextError extends Error {
 export const usableLength = (text: string) => text.replace(/\[Səhifə \d+\]/g, "").replace(/\s+/g, "").length;
 
 export async function extractPdfText(file: File, onPage?: (page: number, total: number) => void) {
+  const invalidSize = validatePdfSize(file.size);
+  if (invalidSize) throw new Error(invalidSize);
   const pdfjs = await import("pdfjs-dist");
   const { default: workerSrc } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;

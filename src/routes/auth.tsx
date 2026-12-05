@@ -10,18 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
+import { postLoginPath } from "@/lib/upload-policy";
 
-const safePath = (p?: string) => {
-  if (!p) return "/learn";
-  try {
-    const u = new URL(p, "http://x");
-    return u.pathname.startsWith("/") && !u.pathname.startsWith("//")
-      ? u.pathname + u.search
-      : "/learn";
-  } catch {
-    return "/learn";
-  }
-};
+const safePath = postLoginPath;
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>): { redirect?: string } =>

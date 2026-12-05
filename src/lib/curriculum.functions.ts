@@ -6,6 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
+import { validatePdfSize } from "@/lib/upload-policy";
 import {
   EXTRACTION_PROMPT,
   extractedCurriculumSchema,
@@ -25,6 +26,8 @@ export const parseCurriculumPdf = createServerFn({ method: "POST" })
 
     const { data: file, error: downloadError } = await supabase.storage.from("curriculum-pdfs").download(data.path);
     if (downloadError || !file) throw new Error("PDF faylı oxunmadı");
+    const invalidSize = validatePdfSize(file.size);
+    if (invalidSize) throw new Error(invalidSize);
     const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
 
     const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");

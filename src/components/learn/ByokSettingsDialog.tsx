@@ -55,14 +55,21 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
     }
   };
 
-  const save = () => {
+  const save = async () => {
     const s = draft();
     const invalid = validateByok(s);
     if (invalid) return setTest({ state: "fail", msg: invalid });
-    saveByok(s);
-    onChange(s);
-    toast.success("AI ayarları yadda saxlandı");
-    onOpenChange(false);
+    setTest({ state: "running" });
+    try {
+      await testByok(s);
+      const verified = { ...s, verified: true };
+      saveByok(verified);
+      onChange(verified);
+      toast.success("API açarı yoxlanıldı və yadda saxlandı");
+      onOpenChange(false);
+    } catch (e) {
+      setTest({ state: "fail", msg: e instanceof Error ? e.message : "Bağlantı alınmadı." });
+    }
   };
 
   const clear = () => {
@@ -83,10 +90,10 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
           <DialogDescription>Açar yalnız bu brauzerdə saxlanılır və birbaşa seçdiyin provayderə göndərilir.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <fieldset disabled={test.state === "running"} className="space-y-4">
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Provayder">
             {(Object.keys(PROVIDERS) as ByokProvider[]).map((p) => (
-              <button
+              <Button variant="outline" type="button"
                 key={p}
                 role="radio"
                 aria-checked={provider === p}
@@ -96,7 +103,7 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
                 }`}
               >
                 {PROVIDERS[p].label}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -118,6 +125,7 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
             <Input
               id="byok-key"
               type="password"
+              autoFocus
               autoComplete="off"
               value={key}
               onChange={(e) => setKey(e.target.value)}
@@ -156,7 +164,7 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
               Yadda saxla
             </Button>
           </div>
-        </div>
+        </fieldset>
       </DialogContent>
     </Dialog>
   );

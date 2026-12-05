@@ -8,3 +8,7 @@
 - [x] AI study assistant chat (streaming, history, knows topic/question/rules)
 - [x] Daily streak, XP (answers, node completion, combo), counters, unit %
 - [x] Global + topic leaderboard (XP, accuracy)
+- [x] Default login to upload with no automatic sample course
+- [x] Require live API key verification before PDF selection
+- [x] Enforce 250 MB PDFs in client, server and private storage
+- [x] Verify changes and save for connected GitHub sync

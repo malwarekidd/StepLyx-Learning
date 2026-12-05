@@ -102,7 +102,7 @@ export function TopBar() {
           </SheetContent>
         </Sheet>
 
-        <Link to="/learn" className="justify-self-center">
+        <Link to="/upload" className="justify-self-center">
           <Brand />
         </Link>
 

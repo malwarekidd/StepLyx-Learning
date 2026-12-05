@@ -38,3 +38,5 @@ use the editor.
 - Leaderboards read other users only through the RPCs `get_global_leaderboard` (security definer) and `get_topic_leaderboard` (service-role only, called via the admin client with the verified user as `_viewer`), which expose public fields only; this keeps protected rows out of direct client RPC calls.
 - The tutor chat streams plain text from the `/api/chat` server route (bearer-verified) and persists one conversation per user in `chat_messages`.
 - Unit tone colors come from `data-tone` scopes setting `--tone`; use `bg-tone`/`text-tone` instead of hard-coded unit colors.
+- Upload policy is shared by PDF selection, extraction and server parsing; verified BYOK settings gate all upload modes so UI paths cannot bypass the prerequisite.
+- Missing or inaccessible active curricula produce an empty workspace through `loadCurriculum`, not an automatic sample course; login defaults to upload while explicit protected deep links remain supported.

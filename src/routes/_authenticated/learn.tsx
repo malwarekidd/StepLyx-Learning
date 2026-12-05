@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { FileText, FileUp, Target } from "lucide-react";
 
 import { LearningPath } from "@/components/learn/LearningPath";
@@ -9,7 +9,11 @@ import { getNodeStatuses } from "@/lib/game-logic";
 import { dashboardQuery, useDashboard } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/learn")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(dashboardQuery()),
+  loader: async ({ context }) => {
+    const data = await context.queryClient.ensureQueryData(dashboardQuery());
+    if (!data.curriculumKey || data.curriculumKey === "sample") throw redirect({ to: "/upload" });
+    return data;
+  },
   head: () => ({
     meta: [
       { title: "Öyrənmə yolu — steplyx-learning" },
