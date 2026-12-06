@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, Sparkles, Trash2, UploadCloud, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { type Curriculum } from "@/data/curriculum";
 import { supabase } from "@/integrations/supabase/client";
 import { analyzeWithByok, ByokError, isByokVerified, loadByok, maskKey, PROVIDERS, saveByok, type ByokSettings } from "@/lib/byok";
-import { parseCurriculumPdf, saveExtractedCurriculum } from "@/lib/curriculum.functions";
+import { checkServerGemini, parseCurriculumPdf, parseCurriculumPdfFree, saveExtractedCurriculum } from "@/lib/curriculum.functions";
+import { FREE_TIER_ERRORS, hasFreeTierError } from "@/lib/free-tier";
 import { deleteCurriculum, setActiveCurriculum } from "@/lib/learn.functions";
 import { dashboardQuery, useDashboard } from "@/lib/queries";
 import { validatePdfSize } from "@/lib/upload-policy";
@@ -32,13 +33,16 @@ export const Route = createFileRoute("/_authenticated/upload")({
 });
 
 const BYOK_STAGES = ["PDF oxunur...", "AI analiz edir...", "Path qurulur..."];
+const FREE_STAGES = ["PDF oxunur...", "Gemini analiz edir...", "Path qurulur..."];
 const STAGES = ["PDF yüklənir", "Mətn və bölmələr oxunur", "Qaydalar çıxarılır", "Suallar və variantlar yaradılır", "Öyrənmə yolu qurulur"];
+type Mode = "builtin" | "byok" | "free";
 
 function UploadPage() {
   const { data } = useDashboard();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const parse = useServerFn(parseCurriculumPdf);
+  const parseFree = useServerFn(parseCurriculumPdfFree);
   const saveExtracted = useServerFn(saveExtractedCurriculum);
   const activate = useServerFn(setActiveCurriculum);
   const remove = useServerFn(deleteCurriculum);
@@ -46,13 +50,15 @@ function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState(-1);
   const [preview, setPreview] = useState<{ title: string; curriculum: Curriculum } | null>(null);
-  const [mode, setMode] = useState<"builtin" | "byok">("byok");
+  const [mode, setMode] = useState<Mode>("byok");
   const [byok, setByok] = useState<ByokSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pageInfo, setPageInfo] = useState("");
-  const [failure, setFailure] = useState<{ message: string; action?: "settings" | "builtin" | undefined } | null>(null);
-  const stages = mode === "byok" ? BYOK_STAGES : STAGES;
-  const uploadUnlocked = isByokVerified(byok);
+  const [failure, setFailure] = useState<{ message: string; action?: "settings" | "builtin" | "byok" | undefined } | null>(null);
+  const freeQuery = useQuery({ queryKey: ["server-gemini-free"], queryFn: () => checkServerGemini(), retry: false });
+  const freeAvailable = freeQuery.data?.available === true;
+  const stages = mode === "byok" ? BYOK_STAGES : mode === "free" ? FREE_STAGES : STAGES;
+  const uploadUnlocked = mode === "free" || isByokVerified(byok);
 
   const requireKey = () => {
     setSettingsOpen(true);
@@ -65,6 +71,10 @@ function UploadPage() {
     if (s) setMode("byok");
   }, []);
 
+  useEffect(() => {
+    if (mode === "free" && freeQuery.data?.available === false) setMode("byok");
+  }, [byok, freeQuery.data, mode]);
+
   const runBuiltIn = async (file: File) => {
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) throw new Error("Yenidən daxil ol");
@@ -76,25 +86,39 @@ function UploadPage() {
     return parse({ data: { path, fileName: file.name } });
   };
 
-  const runByok = async (file: File, settings: ByokSettings) => {
+  const readPdf = async (file: File) => {
     const { extractPdfText } = await import("@/lib/pdf-text");
     const pdf = await extractPdfText(file, (p, t) => setPageInfo(`${p}/${t} səhifə`));
     setPageInfo(pdf.truncated ? `İlk ${pdf.text.length.toLocaleString("az")} simvol analiz olunur (${pdf.pages} səhifədən)` : `${pdf.pages} səhifə oxundu`);
+    return pdf;
+  };
+
+  const runByok = async (file: File, settings: ByokSettings) => {
+    const pdf = await readPdf(file);
     setStage(1);
     const extracted = await analyzeWithByok(settings, pdf.text, file.name);
     setStage(2);
     return saveExtracted({ data: { fileName: file.name, extracted } });
   };
 
+  const runFree = async (file: File) => {
+    const pdf = await readPdf(file);
+    setStage(1);
+    const result = await parseFree({ data: { fileName: file.name, text: pdf.text } });
+    setStage(2);
+    return result;
+  };
+
   const upload = useMutation({
     mutationFn: async (file: File) => {
-      if (!isByokVerified(byok)) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
+      if (mode !== "free" && !isByokVerified(byok)) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
       const invalidSize = validatePdfSize(file.size);
       if (invalidSize) throw new Error(invalidSize);
       setPreview(null);
       setFailure(null);
       setPageInfo("");
       setStage(0);
+      if (mode === "free") return runFree(file);
       return mode === "byok" && byok ? runByok(file, byok) : runBuiltIn(file);
     },
     onSuccess: (r) => {
@@ -104,12 +128,26 @@ function UploadPage() {
       toast.success(`Yol quruldu: ${r.stats.units} unit, ${r.stats.lessons} dərs, ${r.stats.questions} sual`);
     },
     onError: (e) => {
+      setStage(-1);
+      if (hasFreeTierError(e, FREE_TIER_ERRORS.unavailable)) {
+        const message = "Pulsuz rejim hazırda əlçatmazdır. Öz API açarınla davam et.";
+        setMode("byok");
+        void freeQuery.refetch();
+        setFailure({ message, action: "settings" });
+        toast.error(message);
+        return;
+      }
+      if (hasFreeTierError(e, FREE_TIER_ERRORS.quota)) {
+        const message = "Pulsuz limit doldu. Öz pulsuz Gemini açarını əlavə et.";
+        setFailure({ message, action: "byok" });
+        toast.error(message);
+        return;
+      }
       if (e instanceof ByokError && ["auth", "forbidden"].includes(e.kind) && byok) {
         const invalid = { ...byok, verified: false };
         setByok(invalid);
         saveByok(invalid);
       }
-      setStage(-1);
       const message = e instanceof Error ? e.message : "PDF emal olunmadı";
       const kind = e instanceof Error ? (e as { kind?: string }).kind : undefined;
       const action =
@@ -165,9 +203,10 @@ function UploadPage() {
           Kurikulum və ya dərslik PDF-ini yüklə — AI unitləri, dərs ardıcıllığını, 4 variantlı sualları və hər suala aid qaydanı çıxaracaq.
         </p>
 
-        <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-surface p-1" role="tablist">
+        <div className={`mt-6 grid gap-1 rounded-2xl border border-border bg-surface p-1 ${freeAvailable ? "grid-cols-3" : "grid-cols-2"}`} role="tablist">
           {(
             [
+              ...(freeAvailable ? ([["free", "Pulsuz 🎓", Zap]] as const) : []),
               ["builtin", "Daxili AI", Sparkles],
               ["byok", "Öz API açarım", KeyRound],
             ] as const
@@ -181,15 +220,16 @@ function UploadPage() {
                 setMode(m);
                 setFailure(null);
               }}
-              className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-colors ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-xs font-bold transition-colors sm:text-sm ${
                 mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Icon className="size-4" /> {label}
+              <Icon className="size-4 shrink-0" /> {label}
             </Button>
           ))}
         </div>
 
+        {mode !== "free" && (
           <div className={`mt-3 flex items-center gap-3 rounded-2xl border bg-surface p-3 ${uploadUnlocked ? "border-border" : "border-primary ring-1 ring-primary/30"}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
               <KeyRound className="size-5" />
@@ -211,6 +251,7 @@ function UploadPage() {
               <Settings2 className="size-4" /> {byok ? "Ayarlar" : "Açar əlavə et"}
             </Button>
           </div>
+        )}
 
         <div
           onDragOver={(e) => {
@@ -262,7 +303,7 @@ function UploadPage() {
                     {done ? <Check className="size-3.5" strokeWidth={3} /> : current ? <Loader2 className="size-3.5 animate-spin" /> : null}
                   </span>
                   {s}
-                  {mode === "byok" && i === 0 && pageInfo && <span className="ml-auto text-xs font-medium text-muted-foreground">{pageInfo}</span>}
+                  {mode !== "builtin" && i === 0 && pageInfo && <span className="ml-auto text-xs font-medium text-muted-foreground">{pageInfo}</span>}
                 </li>
               );
             })}
@@ -280,9 +321,19 @@ function UploadPage() {
                   size="sm"
                   variant="chunky"
                   className="mt-3"
-                  onClick={() => (failure.action === "settings" ? setSettingsOpen(true) : (setMode("builtin"), setFailure(null)))}
+                  onClick={() => {
+                    if (failure.action === "settings") setSettingsOpen(true);
+                    else if (failure.action === "byok") {
+                      setMode("byok");
+                      setSettingsOpen(true);
+                      setFailure(null);
+                    } else {
+                      setMode("builtin");
+                      setFailure(null);
+                    }
+                  }}
                 >
-                  {failure.action === "settings" ? "AI ayarlarını aç" : "Daxili AI ilə yoxla"}
+                  {failure.action === "settings" ? "AI ayarlarını aç" : failure.action === "byok" ? "Öz açarımla davam et" : "Daxili AI ilə yoxla"}
                 </Button>
               )}
             </div>

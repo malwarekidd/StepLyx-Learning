@@ -12,3 +12,6 @@
 - [x] Require live API key verification before PDF selection
 - [x] Enforce 250 MB PDFs in client, server and private storage
 - [x] Verify changes and save for connected GitHub sync
+- [x] Free server Gemini extraction with secure key and availability check
+- [x] Free upload tab, quota fallback, and free-key onboarding
+- [x] Test the free PDF flow and commit for GitHub sync

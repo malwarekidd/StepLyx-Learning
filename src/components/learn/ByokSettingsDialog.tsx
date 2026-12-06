@@ -1,4 +1,4 @@
-import { CheckCircle2, KeyRound, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, GraduationCap, KeyRound, Loader2, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -91,6 +91,20 @@ export function ByokSettingsDialog({ open, onOpenChange, onChange }: Props) {
         </DialogHeader>
 
         <fieldset disabled={test.state === "running"} className="space-y-4">
+          <a
+            href="https://aistudio.google.com/api-keys"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-3 transition-colors hover:bg-primary/15"
+          >
+            <GraduationCap className="size-6 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-foreground">Pulsuz Gemini açarı əldə et</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Google AI Studio-da pulsuz açar yarat və buraya əlavə et.</span>
+            </span>
+            <ExternalLink className="size-4 shrink-0 text-primary" />
+          </a>
+
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Provayder">
             {(Object.keys(PROVIDERS) as ByokProvider[]).map((p) => (
               <Button variant="outline" type="button"

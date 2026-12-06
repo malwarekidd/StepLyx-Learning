@@ -5,7 +5,7 @@ export type ByokSettings = { provider: ByokProvider; apiKey: string; model: stri
 export type ByokErrorKind = "config" | "auth" | "forbidden" | "quota" | "model" | "request" | "server" | "network" | "json" | "empty";
 
 export const PROVIDERS: Record<ByokProvider, { label: string; baseUrl: string; model: string }> = {
-  gemini: { label: "Gemini API", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" },
+  gemini: { label: "Gemini API", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.5-flash-lite" },
   openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   custom: { label: "OpenAI-uyğun URL", baseUrl: "", model: "" },
 };
