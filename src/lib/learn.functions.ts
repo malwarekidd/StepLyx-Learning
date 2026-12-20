@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { allLessons, findLesson } from "@/data/curriculum";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { loadCurriculum, SAMPLE_KEY } from "@/lib/curriculum-store";
+import { loadCurriculum, persistActiveCurriculum } from "@/lib/curriculum-store";
 import {
   bestCombo,
   canOpenLesson,
@@ -22,11 +22,17 @@ export const getDashboard = createServerFn({ method: "POST" })
   .validator((input: { localDate: string }) => z.object({ localDate }).parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const [{ data: profile }, { data: stats }, { data: curricula }] = await Promise.all([
+    const [profileResult, statsResult, curriculaResult] = await Promise.all([
       supabase.from("profiles").select("display_name, avatar_url, active_curriculum_id").eq("id", userId).maybeSingle(),
       supabase.from("learner_stats").select("*").eq("user_id", userId).maybeSingle(),
       supabase.from("curricula").select("id, title, source_file, created_at").order("created_at", { ascending: false }),
     ]);
+    for (const result of [profileResult, statsResult, curriculaResult]) {
+      if (result.error) throw new Error(result.error.message);
+    }
+    const profile = profileResult.data;
+    const stats = statsResult.data;
+    const curricula = curriculaResult.data;
     const active = await loadCurriculum(supabase, profile?.active_curriculum_id);
     const { data: rows, error } = await supabase
       .from("lesson_progress")
@@ -145,27 +151,14 @@ export const setActiveCurriculum = createServerFn({ method: "POST" })
   .validator((input: { curriculumId: string | null }) =>
     z.object({ curriculumId: z.string().uuid().nullable() }).parse(input),
   )
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    if (data.curriculumId) {
-      const { data: row } = await supabase.from("curricula").select("id").eq("id", data.curriculumId).maybeSingle();
-      if (!row) throw new Error("Kurikulum tapılmadı");
-    }
-    const { error } = await supabase
-      .from("profiles")
-      .update({ active_curriculum_id: data.curriculumId, updated_at: new Date().toISOString() })
-      .eq("id", userId);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
+  .handler(async ({ data, context }) => persistActiveCurriculum(context.supabase, context.userId, data.curriculumId));
 
 export const deleteCurriculum = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: { curriculumId: string }) => z.object({ curriculumId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    await supabase.from("profiles").update({ active_curriculum_id: null }).eq("id", userId).eq("active_curriculum_id", data.curriculumId);
-    const { error } = await supabase.from("curricula").delete().eq("id", data.curriculumId);
+    const { error } = await supabase.from("curricula").delete().eq("id", data.curriculumId).eq("owner_id", userId).select("id").single();
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -187,7 +180,7 @@ export const getLeaderboard = createServerFn({ method: "POST" })
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: rows, error } = await supabaseAdmin.rpc("get_topic_leaderboard", {
         _viewer: userId,
-        _curriculum_key: data.curriculumKey ?? SAMPLE_KEY,
+        _curriculum_key: data.curriculumKey ?? "",
         _lesson_id: data.lessonId ?? "",
         _limit: 50,
       });

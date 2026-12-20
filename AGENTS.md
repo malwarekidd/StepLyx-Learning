@@ -31,8 +31,8 @@ use the editor.
 
 ## Project rules
 
-- Curriculum shape lives in `src/data/curriculum.ts` (sample) and `src/lib/curriculum-schema.ts` (AI extraction + normalization); every question references a rule and every rule a PDF section — the UI depends on these links.
-- The active curriculum is either the built-in sample (key `sample`) or a row in `curricula`; load it only through `loadCurriculum` so server and client agree.
+- Curriculum shape lives in `src/data/curriculum.ts` (types and helpers) and `src/lib/curriculum-schema.ts` (AI extraction + normalization); every question references a rule and every rule a PDF section — the UI depends on these links.
+- The active curriculum is an owned row in `curricula`; load it only through `loadCurriculum`, with no bundled default content, so server and client agree.
 - XP, streaks and lesson progress are written only by the `submitLesson` server function via the admin client after re-grading answers; never add client write access to `learner_stats` or `lesson_progress`.
 - Game rules (XP amounts, combo, streak math, unlocking) are pure functions in `src/lib/game-logic.ts` with tests in `src/test/game-logic.test.ts`; change rules there, not in components.
 - Leaderboards read other users only through the RPCs `get_global_leaderboard` (security definer) and `get_topic_leaderboard` (service-role only, called via the admin client with the verified user as `_viewer`), which expose public fields only; this keeps protected rows out of direct client RPC calls.
@@ -40,3 +40,6 @@ use the editor.
 - Unit tone colors come from `data-tone` scopes setting `--tone`; use `bg-tone`/`text-tone` instead of hard-coded unit colors.
 - Upload policy is shared by PDF selection, extraction and server parsing; verified BYOK settings gate all upload modes so UI paths cannot bypass the prerequisite.
 - Missing or inaccessible active curricula produce an empty workspace through `loadCurriculum`, not an automatic sample course; login defaults to upload while explicit protected deep links remain supported.
+
+- Store one active path in `profiles.active_curriculum_id`; verify updates with a returned row and refresh Query plus Router caches after mutations to prevent silent failures or stale paths.
+- Database triggers validate active-path ownership and choose the newest remaining owned path before deletion, keeping selection consistent for every deletion entry point.

@@ -15,6 +15,13 @@
       "when": 1795258096136,
       "tag": "0001_lock_topic_leaderboard_to_server",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797755373686,
+      "tag": "0002_keep_owned_active_paths_consistent",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, Sparkles, Trash2, UploadCloud, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -41,6 +41,7 @@ function UploadPage() {
   const { data } = useDashboard();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
   const parse = useServerFn(parseCurriculumPdf);
   const parseFree = useServerFn(parseCurriculumPdfFree);
   const saveExtracted = useServerFn(saveExtractedCurriculum);
@@ -188,11 +189,30 @@ function UploadPage() {
     if (!upload.isPending) pick(e.dataTransfer.files[0]);
   };
 
-  const switchTo = async (id: string) => {
-    await activate({ data: { curriculumId: id } });
+  const refreshPaths = async () => {
     await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    navigate({ to: "/learn" });
+    await queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+    await router.invalidate();
   };
+  const switchPath = useMutation({
+    mutationFn: (id: string) => activate({ data: { curriculumId: id } }),
+    onSuccess: async () => {
+      setPreview(null);
+      await refreshPaths();
+      toast.success("Aktiv yol dəyişdirildi");
+      await navigate({ to: "/learn" });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Yol aktiv edilmədi"),
+  });
+  const deletePath = useMutation({
+    mutationFn: (id: string) => remove({ data: { curriculumId: id } }),
+    onSuccess: async () => {
+      setPreview(null);
+      await refreshPaths();
+      toast.success("Yol silindi");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Yol silinmədi"),
+  });
 
   return (
     <div className="min-h-screen bg-glow">
@@ -380,12 +400,9 @@ function UploadPage() {
                 title={c.title}
                 meta={`${c.sourceFile} · ${new Date(c.createdAt).toLocaleDateString("az")}`}
                 active={data.curriculumKey === c.id}
-                onActivate={() => switchTo(c.id)}
-                onDelete={async () => {
-                  await remove({ data: { curriculumId: c.id } });
-                  queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-                  toast("Yol silindi");
-                }}
+                 busy={switchPath.isPending || deletePath.isPending || upload.isPending}
+                 onActivate={() => switchPath.mutate(c.id)}
+                 onDelete={() => deletePath.mutate(c.id)}
               />
             ))}
           </ul>
@@ -403,7 +420,7 @@ function UploadPage() {
   );
 }
 
-function CurriculumRow({ title, meta, active, onActivate, onDelete }: { title: string; meta: string; active: boolean; onActivate: () => void; onDelete?: () => void }) {
+function CurriculumRow({ title, meta, active, busy, onActivate, onDelete }: { title: string; meta: string; active: boolean; busy: boolean; onActivate: () => void; onDelete?: () => void }) {
   return (
     <li className={`flex items-center gap-3 rounded-2xl border p-3 ${active ? "border-primary bg-primary/10" : "border-border bg-surface"}`}>
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised text-primary">
@@ -416,14 +433,14 @@ function CurriculumRow({ title, meta, active, onActivate, onDelete }: { title: s
       {active ? (
         <span className="text-xs font-extrabold uppercase text-primary">Aktiv</span>
       ) : (
-        <Button size="sm" variant="chunky" onClick={onActivate}>
+        <Button size="sm" variant="chunky" disabled={busy} onClick={onActivate}>
           Aktiv et
         </Button>
       )}
       {onDelete && (
-        <button onClick={onDelete} aria-label="Sil" className="rounded-lg p-2 text-muted-foreground hover:bg-surface-raised hover:text-destructive">
+        <Button variant="ghost" size="icon" disabled={busy} onClick={onDelete} aria-label={`${title} yolunu sil`} className="rounded-lg text-muted-foreground hover:bg-surface-raised hover:text-destructive">
           <Trash2 className="size-4" />
-        </button>
+        </Button>
       )}
     </li>
   );

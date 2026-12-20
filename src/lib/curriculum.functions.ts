@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 import { validatePdfSize } from "@/lib/upload-policy";
+import { persistActiveCurriculum } from "@/lib/curriculum-store";
 import { parseModelJson } from "@/lib/byok";
 import { FREE_TIER_ERRORS, freeTierErrorCode } from "@/lib/free-tier";
 import { PDF_LIMITS, usableLength } from "@/lib/pdf-text";
@@ -142,7 +143,7 @@ async function storeCurriculum(supabase: SupabaseClient<Database>, userId: strin
     .select("id")
     .single();
   if (error) throw new Error(error.message);
-  await supabase.from("profiles").update({ active_curriculum_id: row.id }).eq("id", userId);
+  await persistActiveCurriculum(supabase, userId, row.id);
   return { id: row.id, title: parsed.title, curriculum, stats: curriculumStats(curriculum) };
 }
 

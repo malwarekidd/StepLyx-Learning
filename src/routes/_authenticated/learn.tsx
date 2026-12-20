@@ -11,7 +11,7 @@ import { dashboardQuery, useDashboard } from "@/lib/queries";
 export const Route = createFileRoute("/_authenticated/learn")({
   loader: async ({ context }) => {
     const data = await context.queryClient.ensureQueryData(dashboardQuery());
-    if (!data.curriculumKey || data.curriculumKey === "sample") throw redirect({ to: "/upload" });
+    if (!data.curriculumKey) throw redirect({ to: "/upload" });
     return data;
   },
   head: () => ({
@@ -55,7 +55,7 @@ function LearnPage() {
             <FileUp className="size-4" /> PDF
           </Link>
         </div>
-        <LearningPath curriculum={data.curriculum} statuses={statuses} progress={data.progress} />
+        <LearningPath key={data.curriculumKey} curriculum={data.curriculum} statuses={statuses} progress={data.progress} />
       </main>
       <TutorChat context={{ curriculumKey: data.curriculumKey }} />
     </div>

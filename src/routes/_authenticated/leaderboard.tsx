@@ -123,7 +123,7 @@ function LeaderboardPage() {
             );
           })}
         </ol>
-        {data.curriculumKey !== "sample" && scope === "topic" && (
+        {data.curriculumKey && scope === "topic" && (
           <p className="mt-3 text-center text-xs text-muted-foreground">Öz yüklədiyin PDF-in mövzuları yalnız sənin nəticələrini göstərir.</p>
         )}
       </main>

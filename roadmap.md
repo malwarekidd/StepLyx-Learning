@@ -15,3 +15,8 @@
 - [x] Free server Gemini extraction with secure key and availability check
 - [x] Free upload tab, quota fallback, and free-key onboarding
 - [x] Test the free PDF flow and commit for GitHub sync
+
+- [x] Remove bundled demo and textbook defaults
+- [x] Verify activation writes and refresh the active path immediately
+- [x] Select another path atomically when the active path is deleted
+- [x] Test empty account, activation, reload persistence and deletion

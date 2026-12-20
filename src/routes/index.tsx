@@ -60,8 +60,8 @@ function Landing() {
 
         <section aria-hidden className="relative mx-auto w-full max-w-sm" data-tone="1">
           <div className="press-3d rounded-2xl bg-tone p-4 text-primary-foreground">
-            <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">Unit 1</p>
-            <p className="font-display text-xl font-extrabold">Natural ədədlər</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider opacity-85">PDF → yol</p>
+            <p className="font-display text-xl font-extrabold">Sənin öyrənmə yolun</p>
           </div>
           <div className="relative mt-10 flex flex-col items-center gap-8">
             {[
