@@ -1,5 +1,9 @@
 export const MAX_PDF_BYTES = 250 * 1024 * 1024;
 
+export function canSelectPdf(mode: "builtin" | "byok", verifiedKey: boolean): boolean {
+  return mode === "builtin" || verifiedKey;
+}
+
 export function validatePdfSize(size: number): string | null {
   return size > MAX_PDF_BYTES ? "Fayl 250 MB-dan böyükdür" : null;
 }

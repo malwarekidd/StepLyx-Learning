@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, Sparkles, Trash2, UploadCloud, Zap } from "lucide-react";
+import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
@@ -11,11 +11,10 @@ import { Button } from "@/components/ui/button";
 import { type Curriculum } from "@/data/curriculum";
 import { supabase } from "@/integrations/supabase/client";
 import { analyzeWithByok, ByokError, isByokVerified, loadByok, maskKey, PROVIDERS, saveByok, type ByokSettings } from "@/lib/byok";
-import { checkServerGemini, parseCurriculumPdf, parseCurriculumPdfFree, saveExtractedCurriculum } from "@/lib/curriculum.functions";
-import { FREE_TIER_ERRORS, hasFreeTierError } from "@/lib/free-tier";
+import { parseCurriculumPdf, saveExtractedCurriculum } from "@/lib/curriculum.functions";
 import { deleteCurriculum, setActiveCurriculum } from "@/lib/learn.functions";
 import { dashboardQuery, useDashboard } from "@/lib/queries";
-import { validatePdfSize } from "@/lib/upload-policy";
+import { canSelectPdf, validatePdfSize } from "@/lib/upload-policy";
 
 export const Route = createFileRoute("/_authenticated/upload")({
   loader: ({ context }) => context.queryClient.ensureQueryData(dashboardQuery()),
@@ -33,9 +32,8 @@ export const Route = createFileRoute("/_authenticated/upload")({
 });
 
 const BYOK_STAGES = ["PDF oxunur...", "AI analiz edir...", "Path qurulur..."];
-const FREE_STAGES = ["PDF oxunur...", "Gemini analiz edir...", "Path qurulur..."];
 const STAGES = ["PDF yüklənir", "Mətn və bölmələr oxunur", "Qaydalar çıxarılır", "Suallar və variantlar yaradılır", "Öyrənmə yolu qurulur"];
-type Mode = "builtin" | "byok" | "free";
+type Mode = "builtin" | "byok";
 
 function UploadPage() {
   const { data } = useDashboard();
@@ -43,7 +41,6 @@ function UploadPage() {
   const navigate = useNavigate();
   const router = useRouter();
   const parse = useServerFn(parseCurriculumPdf);
-  const parseFree = useServerFn(parseCurriculumPdfFree);
   const saveExtracted = useServerFn(saveExtractedCurriculum);
   const activate = useServerFn(setActiveCurriculum);
   const remove = useServerFn(deleteCurriculum);
@@ -51,15 +48,13 @@ function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState(-1);
   const [preview, setPreview] = useState<{ title: string; curriculum: Curriculum } | null>(null);
-  const [mode, setMode] = useState<Mode>("byok");
+  const [mode, setMode] = useState<Mode>("builtin");
   const [byok, setByok] = useState<ByokSettings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pageInfo, setPageInfo] = useState("");
   const [failure, setFailure] = useState<{ message: string; action?: "settings" | "builtin" | "byok" | undefined } | null>(null);
-  const freeQuery = useQuery({ queryKey: ["server-gemini-free"], queryFn: () => checkServerGemini(), retry: false });
-  const freeAvailable = freeQuery.data?.available === true;
-  const stages = mode === "byok" ? BYOK_STAGES : mode === "free" ? FREE_STAGES : STAGES;
-  const uploadUnlocked = mode === "free" || isByokVerified(byok);
+  const stages = mode === "byok" ? BYOK_STAGES : STAGES;
+  const uploadUnlocked = canSelectPdf(mode, isByokVerified(byok));
 
   const requireKey = () => {
     setSettingsOpen(true);
@@ -69,12 +64,7 @@ function UploadPage() {
   useEffect(() => {
     const s = loadByok();
     setByok(s);
-    if (s) setMode("byok");
   }, []);
-
-  useEffect(() => {
-    if (mode === "free" && freeQuery.data?.available === false) setMode("byok");
-  }, [byok, freeQuery.data, mode]);
 
   const runBuiltIn = async (file: File) => {
     const { data: u } = await supabase.auth.getUser();
@@ -102,24 +92,15 @@ function UploadPage() {
     return saveExtracted({ data: { fileName: file.name, extracted } });
   };
 
-  const runFree = async (file: File) => {
-    const pdf = await readPdf(file);
-    setStage(1);
-    const result = await parseFree({ data: { fileName: file.name, text: pdf.text } });
-    setStage(2);
-    return result;
-  };
-
   const upload = useMutation({
     mutationFn: async (file: File) => {
-      if (mode !== "free" && !isByokVerified(byok)) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
+      if (!canSelectPdf(mode, isByokVerified(byok))) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
       const invalidSize = validatePdfSize(file.size);
       if (invalidSize) throw new Error(invalidSize);
       setPreview(null);
       setFailure(null);
       setPageInfo("");
       setStage(0);
-      if (mode === "free") return runFree(file);
       return mode === "byok" && byok ? runByok(file, byok) : runBuiltIn(file);
     },
     onSuccess: (r) => {
@@ -130,20 +111,6 @@ function UploadPage() {
     },
     onError: (e) => {
       setStage(-1);
-      if (hasFreeTierError(e, FREE_TIER_ERRORS.unavailable)) {
-        const message = "Pulsuz rejim hazırda əlçatmazdır. Öz API açarınla davam et.";
-        setMode("byok");
-        void freeQuery.refetch();
-        setFailure({ message, action: "settings" });
-        toast.error(message);
-        return;
-      }
-      if (hasFreeTierError(e, FREE_TIER_ERRORS.quota)) {
-        const message = "Pulsuz limit doldu. Öz pulsuz Gemini açarını əlavə et.";
-        setFailure({ message, action: "byok" });
-        toast.error(message);
-        return;
-      }
       if (e instanceof ByokError && ["auth", "forbidden"].includes(e.kind) && byok) {
         const invalid = { ...byok, verified: false };
         setByok(invalid);
@@ -223,10 +190,9 @@ function UploadPage() {
           Kurikulum və ya dərslik PDF-ini yüklə — AI unitləri, dərs ardıcıllığını, 4 variantlı sualları və hər suala aid qaydanı çıxaracaq.
         </p>
 
-        <div className={`mt-6 grid gap-1 rounded-2xl border border-border bg-surface p-1 ${freeAvailable ? "grid-cols-3" : "grid-cols-2"}`} role="tablist">
+        <div className="mt-6 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-surface p-1" role="tablist">
           {(
             [
-              ...(freeAvailable ? ([["free", "Pulsuz 🎓", Zap]] as const) : []),
               ["builtin", "Daxili AI", Sparkles],
               ["byok", "Öz API açarım", KeyRound],
             ] as const
@@ -249,7 +215,7 @@ function UploadPage() {
           ))}
         </div>
 
-        {mode !== "free" && (
+        {mode === "byok" && (
           <div className={`mt-3 flex items-center gap-3 rounded-2xl border bg-surface p-3 ${uploadUnlocked ? "border-border" : "border-primary ring-1 ring-primary/30"}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
               <KeyRound className="size-5" />

@@ -2,10 +2,17 @@ import { describe, expect, it } from "vitest";
 import { isByokVerified, type ByokSettings } from "@/lib/byok";
 import { loadCurriculum } from "@/lib/curriculum-store";
 import { supabase } from "@/integrations/supabase/client";
-import { MAX_PDF_BYTES, postLoginPath, validatePdfSize } from "@/lib/upload-policy";
+import { canSelectPdf, MAX_PDF_BYTES, postLoginPath, validatePdfSize } from "@/lib/upload-policy";
 
 describe("upload prerequisites", () => {
   const settings: ByokSettings = { provider: "gemini", model: "gemini-2.5-flash", apiKey: "test-key", baseUrl: "" };
+  it("allows internal AI without a personal key", () => {
+    expect(canSelectPdf("builtin", false)).toBe(true);
+  });
+  it("requires verification only for BYOK", () => {
+    expect(canSelectPdf("byok", false)).toBe(false);
+    expect(canSelectPdf("byok", true)).toBe(true);
+  });
   it("blocks missing and unverified keys", () => {
     expect(isByokVerified(null)).toBe(false);
     expect(isByokVerified(settings)).toBe(false);

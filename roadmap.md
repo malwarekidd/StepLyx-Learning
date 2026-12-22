@@ -9,14 +9,16 @@
 - [x] Daily streak, XP (answers, node completion, combo), counters, unit %
 - [x] Global + topic leaderboard (XP, accuracy)
 - [x] Default login to upload with no automatic sample course
-- [x] Require live API key verification before PDF selection
+- [x] Require API key verification only in BYOK mode
 - [x] Enforce 250 MB PDFs in client, server and private storage
 - [x] Verify changes and save for connected GitHub sync
-- [x] Free server Gemini extraction with secure key and availability check
-- [x] Free upload tab, quota fallback, and free-key onboarding
-- [x] Test the free PDF flow and commit for GitHub sync
 
 - [x] Remove bundled demo and textbook defaults
 - [x] Verify activation writes and refresh the active path immediately
 - [x] Select another path atomically when the active path is deleted
 - [x] Test empty account, activation, reload persistence and deletion
+
+- [x] Remove free mode; use authenticated internal Lovable AI without a personal key
+- [ ] Atomic configurable internal AI quotas: 2 PDFs, 30 tutor messages per Baku day
+- [ ] Refund failed PDF reservations; cap daily attempts; count one PDF across processing steps
+- [ ] Verify quota concurrency, failures, Baku rollover and clear messages
