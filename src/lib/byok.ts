@@ -88,7 +88,7 @@ export function parseExtraction(text: string): ExtractedCurriculum {
   return r.data;
 }
 
-async function complete(s: ByokSettings, system: string, user: string, json: boolean, signal?: AbortSignal): Promise<string> {
+export async function complete(s: ByokSettings, system: string, user: string, json: boolean, signal?: AbortSignal): Promise<string> {
   const invalid = validateByok(s);
   if (invalid) throw new ByokError("config", invalid);
   const base = baseUrlOf(s);
@@ -150,4 +150,9 @@ export async function analyzeWithByok(s: ByokSettings, pdfText: string, fileName
   const system = `${EXTRACTION_PROMPT}\n\nCavabı YALNIZ bu JSON Schema-ya tam uyğun tək JSON obyekti kimi qaytar, başqa mətn yazma:\n${JSON.stringify(extractionJsonSchema)}`;
   const text = await complete(s, system, `Fayl: ${fileName}\n\nPDF-in mətni ([Səhifə N] işarələri ilə):\n${pdfText}`, true, signal);
   return parseExtraction(text);
+}
+
+export async function analyzePartWithByok(s: ByokSettings, part: import("./pdf-structure").PdfPart, previous: string[]) {
+  const { batchPrompt, batchSchema, validateBatch } = await import("./pdf-structure");
+  return validateBatch(batchSchema.parse(parseModelJson(await complete(s, "You create grounded PDF quizzes. Return only JSON.", batchPrompt(part, previous), true))), part, previous);
 }

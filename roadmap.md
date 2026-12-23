@@ -22,3 +22,9 @@
 - [ ] Atomic configurable internal AI quotas: 2 PDFs, 30 tutor messages per Baku day
 - [ ] Refund failed PDF reservations; cap daily attempts; count one PDF across processing steps
 - [ ] Verify quota concurrency, failures, Baku rollover and clear messages
+
+## Current request
+- [ ] TOC-faithful structure, heading confirmation and complete-page extraction in both modes
+- [ ] Grounded ten-question lessons/finals, insufficient-content notices and resumable unit persistence
+- [ ] Secure profile editing, private image storage, previews and leaderboard identity
+- [ ] Tests and browser checks with a TOC PDF

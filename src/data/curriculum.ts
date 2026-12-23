@@ -24,6 +24,8 @@ export interface Question {
   ruleId: string;
   /** Step-by-step guidance for this exact question (stops before the answer). */
   steps: string[];
+  explanation?: string;
+  sourcePage?: number;
 }
 
 export interface Lesson {
@@ -32,6 +34,7 @@ export interface Lesson {
   kind: NodeKind;
   sectionId: string;
   questions: Question[];
+  insufficient?: string;
 }
 
 export interface Unit {

@@ -5,13 +5,12 @@ import { AlertTriangle, Check, FileText, FileUp, KeyRound, Loader2, Settings2, S
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
+import { PdfGenerator } from "@/components/learn/PdfGenerator";
 import { ByokSettingsDialog } from "@/components/learn/ByokSettingsDialog";
 import { TopBar } from "@/components/learn/TopBar";
 import { Button } from "@/components/ui/button";
 import { type Curriculum } from "@/data/curriculum";
-import { supabase } from "@/integrations/supabase/client";
-import { analyzeWithByok, ByokError, isByokVerified, loadByok, maskKey, PROVIDERS, saveByok, type ByokSettings } from "@/lib/byok";
-import { parseCurriculumPdf, saveExtractedCurriculum } from "@/lib/curriculum.functions";
+import { isByokVerified, loadByok, maskKey, PROVIDERS, type ByokSettings } from "@/lib/byok";
 import { deleteCurriculum, setActiveCurriculum } from "@/lib/learn.functions";
 import { dashboardQuery, useDashboard } from "@/lib/queries";
 import { canSelectPdf, validatePdfSize } from "@/lib/upload-policy";
@@ -40,8 +39,7 @@ function UploadPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
-  const parse = useServerFn(parseCurriculumPdf);
-  const saveExtracted = useServerFn(saveExtractedCurriculum);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const activate = useServerFn(setActiveCurriculum);
   const remove = useServerFn(deleteCurriculum);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -66,74 +64,7 @@ function UploadPage() {
     setByok(s);
   }, []);
 
-  const runBuiltIn = async (file: File) => {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) throw new Error("Yenidən daxil ol");
-    const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80);
-    const path = `${u.user.id}/${Date.now()}-${safe}`;
-    const { error } = await supabase.storage.from("curriculum-pdfs").upload(path, file, { contentType: "application/pdf" });
-    if (error) throw new Error("Fayl yüklənmədi: " + error.message);
-    setStage(1);
-    return parse({ data: { path, fileName: file.name } });
-  };
-
-  const readPdf = async (file: File) => {
-    const { extractPdfText } = await import("@/lib/pdf-text");
-    const pdf = await extractPdfText(file, (p, t) => setPageInfo(`${p}/${t} səhifə`));
-    setPageInfo(pdf.truncated ? `İlk ${pdf.text.length.toLocaleString("az")} simvol analiz olunur (${pdf.pages} səhifədən)` : `${pdf.pages} səhifə oxundu`);
-    return pdf;
-  };
-
-  const runByok = async (file: File, settings: ByokSettings) => {
-    const pdf = await readPdf(file);
-    setStage(1);
-    const extracted = await analyzeWithByok(settings, pdf.text, file.name);
-    setStage(2);
-    return saveExtracted({ data: { fileName: file.name, extracted } });
-  };
-
-  const upload = useMutation({
-    mutationFn: async (file: File) => {
-      if (!canSelectPdf(mode, isByokVerified(byok))) throw new ByokError("config", "Əvvəlcə öz API açarını yoxla və yadda saxla.");
-      const invalidSize = validatePdfSize(file.size);
-      if (invalidSize) throw new Error(invalidSize);
-      setPreview(null);
-      setFailure(null);
-      setPageInfo("");
-      setStage(0);
-      return mode === "byok" && byok ? runByok(file, byok) : runBuiltIn(file);
-    },
-    onSuccess: (r) => {
-      setStage(stages.length);
-      setPreview({ title: r.title, curriculum: r.curriculum });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      toast.success(`Yol quruldu: ${r.stats.units} unit, ${r.stats.lessons} dərs, ${r.stats.questions} sual`);
-    },
-    onError: (e) => {
-      setStage(-1);
-      if (e instanceof ByokError && ["auth", "forbidden"].includes(e.kind) && byok) {
-        const invalid = { ...byok, verified: false };
-        setByok(invalid);
-        saveByok(invalid);
-      }
-      const message = e instanceof Error ? e.message : "PDF emal olunmadı";
-      const kind = e instanceof Error ? (e as { kind?: string }).kind : undefined;
-      const action =
-        e instanceof ByokError && ["config", "auth", "forbidden", "model", "network", "quota"].includes(e.kind)
-          ? "settings"
-          : kind === "scanned"
-            ? "builtin"
-            : undefined;
-      setFailure({ message, action });
-      toast.error(message);
-    },
-  });
-
-  useEffect(() => {
-    if (mode !== "builtin" || !upload.isPending || stage < 1 || stage >= STAGES.length - 1) return;
-    const t = setTimeout(() => setStage((s) => Math.min(s + 1, STAGES.length - 1)), 6000);
-    return () => clearTimeout(t);
-  }, [mode, upload.isPending, stage]);
+  const upload = { isPending: false };
 
   const pick = (file: File | undefined) => {
     if (!uploadUnlocked) return requireKey();
@@ -147,7 +78,8 @@ function UploadPage() {
       toast.error(invalidSize);
       return;
     }
-    upload.mutate(file);
+    setFailure(null);
+    setSelectedFile(file);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -278,6 +210,8 @@ function UploadPage() {
           />
         </div>
 
+        <PdfGenerator file={selectedFile} mode={mode} byok={byok} onDone={(r) => { setPreview(r); setFailure(null); toast.success("Öyrənmə yolu yadda saxlanıldı"); queryClient.invalidateQueries({queryKey:["dashboard"]}); }} onError={(e) => { setFailure({message:e.message}); toast.error(e.message); }} />
+
         {stage >= 0 && (
           <ol className="mt-6 space-y-2 rounded-3xl border border-border bg-surface p-5">
             {stages.map((s, i) => {
@@ -344,6 +278,7 @@ function UploadPage() {
                       <li key={l.id} className="flex justify-between gap-3 text-sm text-muted-foreground">
                         <span className="truncate">{l.title}</span>
                         <span className="shrink-0">{l.questions.length} sual</span>
+                        {l.insufficient && <span className="text-destructive">{l.insufficient}</span>}
                       </li>
                     ))}
                   </ul>

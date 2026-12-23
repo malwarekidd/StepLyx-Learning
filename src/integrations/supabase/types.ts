@@ -144,30 +144,132 @@ export type Database = {
         }
         Relationships: []
       }
+      pdf_jobs: {
+        Row: {
+          created_at: string
+          curriculum_id: string | null
+          file_name: string
+          id: string
+          mode: string
+          outline: NonNullable<Json>
+          owner_id: string
+          pages: number
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          curriculum_id?: string | null
+          file_name: string
+          id?: string
+          mode: string
+          outline: NonNullable<Json>
+          owner_id: string
+          pages: number
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          curriculum_id?: string | null
+          file_name?: string
+          id?: string
+          mode?: string
+          outline?: NonNullable<Json>
+          owner_id?: string
+          pages?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pdf_jobs_curriculum_id_fkey"
+            columns: ["curriculum_id"]
+            isOneToOne: false
+            referencedRelation: "curricula"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pdf_parts: {
+        Row: {
+          created_at: string
+          id: string
+          job_id: string
+          lease_until: string | null
+          output: Json | null
+          owner_id: string
+          part_key: string
+          payload: NonNullable<Json>
+          state: string
+          unit_index: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          job_id: string
+          lease_until?: string | null
+          output?: Json | null
+          owner_id: string
+          part_key: string
+          payload: NonNullable<Json>
+          state?: string
+          unit_index: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          job_id?: string
+          lease_until?: string | null
+          output?: Json | null
+          owner_id?: string
+          part_key?: string
+          payload?: NonNullable<Json>
+          state?: string
+          unit_index?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pdf_parts_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "pdf_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           active_curriculum_id: string | null
           avatar_url: string | null
+          banner_url: string | null
+          bio: string
           created_at: string
           display_name: string
           id: string
+          nickname: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           active_curriculum_id?: string | null
           avatar_url?: string | null
+          banner_url?: string | null
+          bio?: string
           created_at?: string
           display_name?: string
           id: string
+          nickname?: string | null
           updated_at?: string
         }
         Update: {
           active_curriculum_id?: string | null
           avatar_url?: string | null
+          banner_url?: string | null
+          bio?: string
           created_at?: string
           display_name?: string
           id?: string
+          nickname?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -177,6 +279,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      commit_pdf_unit: {
+        Args: {
+          _index: number
+          _job: string
+          _owner: string
+          _rules: Json
+          _sections: Json
+          _unit: Json
+        }
+        Returns: string
+      }
       get_global_leaderboard: {
         Args: { _limit?: number }
         Returns: {
