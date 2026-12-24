@@ -42,9 +42,14 @@ export const getDashboard = createServerFn({ method: "POST" })
 
     const progress: Record<string, LessonResult & { attempts: number }> = {};
     for (const r of rows ?? []) progress[r.lesson_id] = { score: r.best_score, total: r.total, attempts: r.attempts };
+    let avatarUrl: string | null = null;
+    if (profile?.avatar_url) {
+      const { signProfileImagePaths } = await import("@/lib/profile.server");
+      avatarUrl = (await signProfileImagePaths(supabase, [profile.avatar_url])).get(profile.avatar_url) ?? null;
+    }
 
     return {
-      profile: { displayName: profile?.display_name ?? "Şagird", avatarUrl: profile?.avatar_url ?? null },
+      profile: { displayName: profile?.display_name ?? "Şagird", avatarUrl },
       stats: {
         xp: stats?.xp ?? 0,
         correct: stats?.correct_count ?? 0,
@@ -185,13 +190,15 @@ export const getLeaderboard = createServerFn({ method: "POST" })
         _limit: 50,
       });
       if (error) throw new Error(error.message);
+      const { signProfileImagePaths } = await import("@/lib/profile.server");
+      const avatarUrls = await signProfileImagePaths(supabaseAdmin, (rows ?? []).map((r) => r.avatar_url));
       return {
         scope: "topic" as const,
         me: userId,
         rows: (rows ?? []).map((r) => ({
           userId: r.user_id,
           name: r.display_name,
-          avatarUrl: r.avatar_url,
+          avatarUrl: r.avatar_url ? (avatarUrls.get(r.avatar_url) ?? null) : null,
           primary: r.best_score,
           total: r.total,
           accuracy: Number(r.accuracy),
@@ -201,13 +208,16 @@ export const getLeaderboard = createServerFn({ method: "POST" })
     }
     const { data: rows, error } = await supabase.rpc("get_global_leaderboard", { _limit: 50 });
     if (error) throw new Error(error.message);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { signProfileImagePaths } = await import("@/lib/profile.server");
+    const avatarUrls = await signProfileImagePaths(supabaseAdmin, (rows ?? []).map((r) => r.avatar_url));
     return {
       scope: "global" as const,
       me: userId,
       rows: (rows ?? []).map((r) => ({
         userId: r.user_id,
         name: r.display_name,
-        avatarUrl: r.avatar_url,
+        avatarUrl: r.avatar_url ? (avatarUrls.get(r.avatar_url) ?? null) : null,
         primary: r.xp,
         total: 0,
         accuracy: Number(r.accuracy),

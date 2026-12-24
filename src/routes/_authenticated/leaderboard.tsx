@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Crown, Flame, Medal, Target, Trophy, Zap } from "lucide-react";
 
-import { initials, TopBar } from "@/components/learn/TopBar";
+import { TopBar } from "@/components/learn/TopBar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { allLessons } from "@/data/curriculum";
@@ -100,7 +100,7 @@ function LeaderboardPage() {
                   {i === 0 ? <Crown className="size-6 text-gold" /> : i < 3 ? <Medal className={`size-6 ${i === 1 ? "text-foreground/70" : "text-tone"}`} /> : i + 1}
                 </span>
                 <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-surface-raised font-display text-sm font-extrabold">
-                  {r.avatarUrl ? <img src={r.avatarUrl} alt="" className="size-full object-cover" /> : initials(r.name)}
+                  <img src={r.avatarUrl ?? "/default-avatar.svg"} alt={`${r.name} avatarı`} width={40} height={40} className="size-full object-cover" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">

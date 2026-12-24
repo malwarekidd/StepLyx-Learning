@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpenCheck, FileUp, Flame, LogOut, Map, Menu, Trophy, Zap } from "lucide-react";
+import { BookOpenCheck, FileUp, Flame, LogOut, Map, Menu, Trophy, UserRound, Zap } from "lucide-react";
 import { useState } from "react";
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -12,6 +12,7 @@ import { Brand } from "./Brand";
 const navItems = [
   { to: "/learn", label: "Öyrənmə yolu", icon: Map },
   { to: "/leaderboard", label: "Liderlər cədvəli", icon: Trophy },
+  { to: "/profile", label: "Profil", icon: UserRound },
   { to: "/upload", label: "PDF yüklə / yol qur", icon: FileUp },
 ] as const;
 

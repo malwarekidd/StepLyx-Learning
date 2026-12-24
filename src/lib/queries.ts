@@ -2,6 +2,7 @@ import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query"
 
 import { localDateString } from "@/lib/game-logic";
 import { getChatHistory, getDashboard, getLeaderboard } from "@/lib/learn.functions";
+import { getProfile } from "@/lib/profile.functions";
 
 export const dashboardQuery = () =>
   queryOptions({
@@ -12,6 +13,9 @@ export const dashboardQuery = () =>
 
 export const useDashboard = () => useSuspenseQuery(dashboardQuery());
 export const useDashboardMaybe = () => useQuery(dashboardQuery());
+
+export const profileQuery = () =>
+  queryOptions({ queryKey: ["profile"], queryFn: () => getProfile(), staleTime: 30_000 });
 
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
