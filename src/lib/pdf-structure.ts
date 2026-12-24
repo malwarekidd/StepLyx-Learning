@@ -45,7 +45,7 @@ export const batchSchema = z.object({
   insufficient: z.string().max(1000),
   questions: z.array(z.object({
     prompt: z.string().trim().min(1).max(800), options: z.tuple([z.string().min(1), z.string().min(1), z.string().min(1), z.string().min(1)]),
-    answer: z.number().int().min(0).max(3), rule: z.string().min(1).max(2000), explanation: z.string().min(1).max(2000),
+    answer: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]), rule: z.string().min(1).max(2000), explanation: z.string().min(1).max(2000),
     page: z.number().int().min(1), quote: z.string().min(1).max(1500), steps: z.array(z.string().max(500)).min(1).max(8),
   })).max(30),
 });
